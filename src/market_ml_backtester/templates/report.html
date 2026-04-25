@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ instrument }} — backtest</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    max-width: 980px;
+    margin: 2rem auto;
+    padding: 0 1rem;
+    color: #222;
+  }
+  h1 {
+    border-bottom: 2px solid #4a90d9;
+    padding-bottom: .4rem;
+    margin-bottom: .3rem;
+  }
+  h2 {
+    color: #4a90d9;
+    margin-top: 2rem;
+    margin-bottom: .5rem;
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+  }
+  p.meta {
+    color: #666;
+    font-size: .85rem;
+    margin: 0 0 1.5rem;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-top: .5rem;
+  }
+  th, td {
+    border: 1px solid #ddd;
+    padding: .4rem .65rem;
+    text-align: left;
+    font-size: .88rem;
+  }
+  th {
+    background: #f0f4f9;
+    width: 45%;
+  }
+  tr:nth-child(even) td {
+    background: #fafafa;
+  }
+  td.pos { color: #2a7a2a; font-weight: 600; }
+  td.neg { color: #b22222; font-weight: 600; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    gap: .7rem;
+    margin-top: .5rem;
+  }
+  .card {
+    background: #f0f4f9;
+    border-radius: 5px;
+    padding: .7rem .9rem;
+  }
+  .card .lbl {
+    font-size: .75rem;
+    color: #666;
+    margin-bottom: .2rem;
+  }
+  .card .val {
+    font-size: 1.2rem;
+    font-weight: bold;
+  }
+  canvas { max-width: 100%; margin-top: .8rem; }
+  .notes {
+    font-size: .8rem;
+    color: #777;
+    border-top: 1px solid #eee;
+    margin-top: 2.5rem;
+    padding-top: .8rem;
+  }
+  .ann-note {
+    font-size: .78rem;
+    color: #888;
+    font-style: italic;
+    margin-top: .4rem;
+  }
+</style>
+</head>
+<body>
+
+<h1>{{ instrument }}</h1>
+<p class="meta">
+  {{ date_start }} → {{ date_end }}
+  &nbsp;·&nbsp; model: {{ model_name }}
+  &nbsp;·&nbsp; threshold: {{ threshold }}
+  &nbsp;·&nbsp; tx cost: {{ transaction_cost }}
+  &nbsp;·&nbsp; generated: {{ generated_at }}
+</p>
+
+<h2>Benchmark comparison — test set</h2>
+<table>
+  <tr><th>Strategy total return</th><td>{{ bt_total_return }}</td></tr>
+  <tr><th>Buy &amp; hold return</th><td>{{ bt_buy_and_hold_return }}</td></tr>
+  <tr><th>Benchmark delta</th><td class="{{ delta_class }}">{{ bt_benchmark_delta }}</td></tr>
+  <tr><th>Test period</th><td>{{ bt_test_period_days }} trading days</td></tr>
+</table>
+
+<h2>Classification metrics — test set</h2>
+<div class="grid">
+  <div class="card"><div class="lbl">Accuracy</div><div class="val">{{ ml_accuracy }}</div></div>
+  <div class="card"><div class="lbl">Precision</div><div class="val">{{ ml_precision }}</div></div>
+  <div class="card"><div class="lbl">Recall</div><div class="val">{{ ml_recall }}</div></div>
+  <div class="card"><div class="lbl">F1</div><div class="val">{{ ml_f1 }}</div></div>
+  <div class="card"><div class="lbl">ROC AUC</div><div class="val">{{ ml_roc_auc }}</div></div>
+</div>
+
+<h2>Backtest metrics — test set</h2>
+<div class="grid">
+  <div class="card"><div class="lbl">Sharpe ratio</div><div class="val">{{ bt_sharpe_ratio }}</div></div>
+  <div class="card"><div class="lbl">Max drawdown</div><div class="val">{{ bt_max_drawdown }}</div></div>
+  <div class="card"><div class="lbl">Win rate</div><div class="val">{{ bt_win_rate }}</div></div>
+  <div class="card"><div class="lbl">Trades entered</div><div class="val">{{ bt_number_of_trades }}</div></div>
+  <div class="card"><div class="lbl">Signal changes</div><div class="val">{{ bt_signal_changes }}</div></div>
+  <div class="card"><div class="lbl">Market exposure</div><div class="val">{{ bt_market_exposure }}</div></div>
+  <div class="card"><div class="lbl">Avg return (active days)</div><div class="val">{{ bt_average_trade_return }}</div></div>
+  <div class="card"><div class="lbl">Annualized return</div><div class="val">{{ bt_annualized_return }}</div></div>
+</div>
+{% if annualized_note %}
+<p class="ann-note">{{ annualized_note }}</p>
+{% endif %}
+
+<h2>Equity curve</h2>
+<canvas id="equityChart"></canvas>
+
+<h2>Label diagnostics — test set</h2>
+<table>
+  <tr><th>Test rows</th><td>{{ label_test_rows }}</td></tr>
+  <tr>
+    <th>Positive label rate (next return &gt; threshold)</th>
+    <td>{{ label_positive_label_rate }}</td>
+  </tr>
+  <tr><th>Negative label rate</th><td>{{ label_negative_label_rate }}</td></tr>
+  <tr><th>Avg next-day return (all rows)</th><td>{{ label_avg_next_return }}</td></tr>
+  <tr><th>Avg next-day return when signal = 1</th><td>{{ label_avg_next_return_signal_1 }}</td></tr>
+  <tr><th>Avg next-day return when signal = 0</th><td>{{ label_avg_next_return_signal_0 }}</td></tr>
+</table>
+
+<h2>Model output diagnostics</h2>
+<table>
+  <tr><th>Avg predicted probability</th><td>{{ model_avg_prob }}</td></tr>
+  <tr><th>Min predicted probability</th><td>{{ model_min_prob }}</td></tr>
+  <tr><th>Max predicted probability</th><td>{{ model_max_prob }}</td></tr>
+  <tr><th>Rows above threshold ({{ threshold }})</th><td>{{ model_pct_above_threshold }}</td></tr>
+</table>
+
+{% if training_summary %}
+<h2>PyTorch training diagnostics</h2>
+<table>
+  <tr><th>Model family</th><td>{{ training_model_family }}</td></tr>
+  <tr><th>Device</th><td>{{ training_device }}</td></tr>
+  <tr><th>Hidden layers</th><td>{{ training_hidden_dims }}</td></tr>
+  <tr><th>Epochs run</th><td>{{ training_epochs_run }}</td></tr>
+  <tr><th>Best epoch</th><td>{{ training_best_epoch }}</td></tr>
+  <tr><th>Best validation loss</th><td>{{ training_best_val_loss }}</td></tr>
+  <tr><th>Final train loss</th><td>{{ training_final_train_loss }}</td></tr>
+  <tr><th>Final validation loss</th><td>{{ training_final_val_loss }}</td></tr>
+  <tr><th>Learning rate</th><td>{{ training_learning_rate }}</td></tr>
+  <tr><th>Weight decay</th><td>{{ training_weight_decay }}</td></tr>
+  <tr><th>Gradient clip norm</th><td>{{ training_grad_clip_norm }}</td></tr>
+  <tr><th>Seed</th><td>{{ training_seed }}</td></tr>
+</table>
+{% endif %}
+
+<h2>Last 30 predictions</h2>
+<table>
+  <tr>
+    <th>Date</th>
+    <th>Close</th>
+    <th>Next return</th>
+    <th>Label</th>
+    <th>Prob</th>
+    <th>Signal</th>
+    <th>Strategy return</th>
+  </tr>
+  {% for row in prediction_rows %}
+  <tr>
+    <td>{{ row.date }}</td>
+    <td>{{ row.close }}</td>
+    <td>{{ row.next_return }}</td>
+    <td>{{ row.true_label }}</td>
+    <td>{{ row.prob }}</td>
+    <td>{{ row.signal }}</td>
+    <td>{{ row.strategy_return }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h2>Split info</h2>
+<table>
+  <tr><th>Train rows</th><td>{{ train_rows }}</td></tr>
+  <tr><th>Validation rows</th><td>{{ val_rows }}</td></tr>
+  <tr><th>Test rows</th><td>{{ test_rows }}</td></tr>
+  <tr><th>Total rows (after feature warm-up)</th><td>{{ total_rows }}</td></tr>
+</table>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+const labels = {{ chart_labels | safe }};
+const strategyData = {{ chart_strategy | safe }};
+const bh_data = {{ chart_bh | safe }};
+const ctx = document.getElementById('equityChart').getContext('2d');
+new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [
+      {
+        label: 'Strategy',
+        data: strategyData,
+        borderColor: '#4a90d9',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+      },
+      {
+        label: 'Buy & Hold',
+        data: bh_data,
+        borderColor: '#e67e22',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+      },
+    ],
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { position: 'top' } },
+    scales: { x: { ticks: { maxTicksLimit: 12 } } },
+  },
+});
+</script>
+
+<p class="notes">
+  Simple daily long/cash backtest with fixed transaction cost.
+  No slippage, shorting, position sizing, or live execution.
+  Results are shown as a pipeline example.
+  The model may not beat buy &amp; hold — this is expected and visible in the benchmark delta above.
+</p>
+
+</body>
+</html>

@@ -1,0 +1,77 @@
+{
+  "generated_at": "2026-04-25T17:30:21.742534+00:00",
+  "parameters": {
+    "instrument": "synthetic_spy_like_ohlcv",
+    "csv": "data/sample/synthetic_spy_like_ohlcv.csv",
+    "model_name": "sklearn_logistic",
+    "threshold": 0.55,
+    "transaction_cost": 0.001,
+    "date_start": "2022-02-01",
+    "date_end": "2023-06-29",
+    "total_rows": 354,
+    "train_rows": 247,
+    "val_rows": 53,
+    "test_rows": 54,
+    "feature_cols": [
+      "return_1d",
+      "return_3d",
+      "return_5d",
+      "return_10d",
+      "return_20d",
+      "volatility_5d",
+      "volatility_10d",
+      "volatility_20d",
+      "high_low_range_pct",
+      "close_open_pct",
+      "volume_change_1d",
+      "volume_zscore_20d",
+      "ma_ratio_5_20",
+      "momentum_10d"
+    ]
+  },
+  "ml_metrics": {
+    "accuracy": 0.6666666666666666,
+    "precision": 0.8947368421052632,
+    "recall": 0.7083333333333334,
+    "f1": 0.7906976744186046,
+    "roc_auc": 0.46875,
+    "confusion_matrix": [
+      [
+        2,
+        4
+      ],
+      [
+        14,
+        34
+      ]
+    ]
+  },
+  "backtest_metrics": {
+    "total_return": 0.15266791872563856,
+    "annualized_return": 0.9406756697776426,
+    "buy_and_hold_return": 0.259959705010264,
+    "benchmark_delta": -0.10729178628462543,
+    "sharpe_ratio": 12.116276897968758,
+    "max_drawdown": -0.005188334675682157,
+    "win_rate": 0.8947368421052632,
+    "number_of_trades": 9,
+    "signal_changes": 16,
+    "average_trade_return": 0.003962696999657601,
+    "market_exposure": 0.7037037037037037,
+    "test_period_days": 54
+  },
+  "label_diagnostics": {
+    "test_rows": 54,
+    "positive_label_rate": 0.8888888888888888,
+    "negative_label_rate": 0.11111111111111116,
+    "avg_next_return": 0.004294417173227057,
+    "avg_next_return_signal_1": 0.00419953910492076,
+    "avg_next_return_signal_0": 0.004519752585454513
+  },
+  "model_diagnostics": {
+    "avg_predicted_prob": 0.57565595196374,
+    "min_predicted_prob": 0.4466627635846116,
+    "max_predicted_prob": 0.678547725395398,
+    "pct_above_threshold": 0.7037037037037037
+  }
+}

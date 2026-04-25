@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>synthetic_spy_like_ohlcv — backtest</title>
+<style>
+  body {
+    font-family: system-ui, sans-serif;
+    max-width: 980px;
+    margin: 2rem auto;
+    padding: 0 1rem;
+    color: #222;
+  }
+  h1 {
+    border-bottom: 2px solid #4a90d9;
+    padding-bottom: .4rem;
+    margin-bottom: .3rem;
+  }
+  h2 {
+    color: #4a90d9;
+    margin-top: 2rem;
+    margin-bottom: .5rem;
+    font-size: 1rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+  }
+  p.meta {
+    color: #666;
+    font-size: .85rem;
+    margin: 0 0 1.5rem;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    margin-top: .5rem;
+  }
+  th, td {
+    border: 1px solid #ddd;
+    padding: .4rem .65rem;
+    text-align: left;
+    font-size: .88rem;
+  }
+  th {
+    background: #f0f4f9;
+    width: 45%;
+  }
+  tr:nth-child(even) td {
+    background: #fafafa;
+  }
+  td.pos { color: #2a7a2a; font-weight: 600; }
+  td.neg { color: #b22222; font-weight: 600; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+    gap: .7rem;
+    margin-top: .5rem;
+  }
+  .card {
+    background: #f0f4f9;
+    border-radius: 5px;
+    padding: .7rem .9rem;
+  }
+  .card .lbl {
+    font-size: .75rem;
+    color: #666;
+    margin-bottom: .2rem;
+  }
+  .card .val {
+    font-size: 1.2rem;
+    font-weight: bold;
+  }
+  canvas { max-width: 100%; margin-top: .8rem; }
+  .notes {
+    font-size: .8rem;
+    color: #777;
+    border-top: 1px solid #eee;
+    margin-top: 2.5rem;
+    padding-top: .8rem;
+  }
+  .ann-note {
+    font-size: .78rem;
+    color: #888;
+    font-style: italic;
+    margin-top: .4rem;
+  }
+</style>
+</head>
+<body>
+
+<h1>synthetic_spy_like_ohlcv</h1>
+<p class="meta">
+  2022-02-01 → 2023-06-29
+  &nbsp;·&nbsp; model: sklearn_logistic
+  &nbsp;·&nbsp; threshold: 0.55
+  &nbsp;·&nbsp; tx cost: 0.001
+  &nbsp;·&nbsp; generated: 2026-04-25 17:30 UTC
+</p>
+
+<h2>Benchmark comparison — test set</h2>
+<table>
+  <tr><th>Strategy total return</th><td>15.27%</td></tr>
+  <tr><th>Buy &amp; hold return</th><td>26.00%</td></tr>
+  <tr><th>Benchmark delta</th><td class="neg">-10.73 pp</td></tr>
+  <tr><th>Test period</th><td>54 trading days</td></tr>
+</table>
+
+<h2>Classification metrics — test set</h2>
+<div class="grid">
+  <div class="card"><div class="lbl">Accuracy</div><div class="val">66.67%</div></div>
+  <div class="card"><div class="lbl">Precision</div><div class="val">89.47%</div></div>
+  <div class="card"><div class="lbl">Recall</div><div class="val">70.83%</div></div>
+  <div class="card"><div class="lbl">F1</div><div class="val">79.07%</div></div>
+  <div class="card"><div class="lbl">ROC AUC</div><div class="val">0.4688</div></div>
+</div>
+
+<h2>Backtest metrics — test set</h2>
+<div class="grid">
+  <div class="card"><div class="lbl">Sharpe ratio</div><div class="val">12.1163</div></div>
+  <div class="card"><div class="lbl">Max drawdown</div><div class="val">-0.52%</div></div>
+  <div class="card"><div class="lbl">Win rate</div><div class="val">89.47%</div></div>
+  <div class="card"><div class="lbl">Trades entered</div><div class="val">9</div></div>
+  <div class="card"><div class="lbl">Signal changes</div><div class="val">16</div></div>
+  <div class="card"><div class="lbl">Market exposure</div><div class="val">70.37%</div></div>
+  <div class="card"><div class="lbl">Avg return (active days)</div><div class="val">0.396%</div></div>
+  <div class="card"><div class="lbl">Annualized return</div><div class="val">94.07%</div></div>
+</div>
+
+<p class="ann-note">Annualized return based on &lt; 126 trading days — treat with caution on short test windows.</p>
+
+
+<h2>Equity curve</h2>
+<canvas id="equityChart"></canvas>
+
+<h2>Label diagnostics — test set</h2>
+<table>
+  <tr><th>Test rows</th><td>54</td></tr>
+  <tr>
+    <th>Positive label rate (next return &gt; threshold)</th>
+    <td>88.89%</td>
+  </tr>
+  <tr><th>Negative label rate</th><td>11.11%</td></tr>
+  <tr><th>Avg next-day return (all rows)</th><td>0.429%</td></tr>
+  <tr><th>Avg next-day return when signal = 1</th><td>0.420%</td></tr>
+  <tr><th>Avg next-day return when signal = 0</th><td>0.452%</td></tr>
+</table>
+
+<h2>Model output diagnostics</h2>
+<table>
+  <tr><th>Avg predicted probability</th><td>0.5757</td></tr>
+  <tr><th>Min predicted probability</th><td>0.4467</td></tr>
+  <tr><th>Max predicted probability</th><td>0.6785</td></tr>
+  <tr><th>Rows above threshold (0.55)</th><td>70.37%</td></tr>
+</table>
+
+<h2>Last 30 predictions</h2>
+<table>
+  <tr>
+    <th>Date</th>
+    <th>Close</th>
+    <th>Next return</th>
+    <th>Label</th>
+    <th>Prob</th>
+    <th>Signal</th>
+    <th>Strategy return</th>
+  </tr>
+  
+  <tr>
+    <td>2023-05-17</td>
+    <td>573.89</td>
+    <td>0.814%</td>
+    <td>1</td>
+    <td>0.5885</td>
+    <td>1</td>
+    <td>0.814%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-18</td>
+    <td>578.56</td>
+    <td>0.403%</td>
+    <td>1</td>
+    <td>0.5560</td>
+    <td>1</td>
+    <td>0.403%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-19</td>
+    <td>580.89</td>
+    <td>0.556%</td>
+    <td>1</td>
+    <td>0.5635</td>
+    <td>1</td>
+    <td>0.556%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-22</td>
+    <td>584.12</td>
+    <td>-0.211%</td>
+    <td>0</td>
+    <td>0.6108</td>
+    <td>1</td>
+    <td>-0.211%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-23</td>
+    <td>582.89</td>
+    <td>0.287%</td>
+    <td>1</td>
+    <td>0.5924</td>
+    <td>1</td>
+    <td>0.287%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-24</td>
+    <td>584.56</td>
+    <td>0.780%</td>
+    <td>1</td>
+    <td>0.6221</td>
+    <td>1</td>
+    <td>0.780%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-25</td>
+    <td>589.12</td>
+    <td>0.810%</td>
+    <td>1</td>
+    <td>0.5537</td>
+    <td>1</td>
+    <td>0.810%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-26</td>
+    <td>593.89</td>
+    <td>0.375%</td>
+    <td>1</td>
+    <td>0.5496</td>
+    <td>0</td>
+    <td>-0.100%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-30</td>
+    <td>596.12</td>
+    <td>0.297%</td>
+    <td>1</td>
+    <td>0.6006</td>
+    <td>1</td>
+    <td>0.197%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-05-31</td>
+    <td>597.89</td>
+    <td>0.540%</td>
+    <td>1</td>
+    <td>0.6282</td>
+    <td>1</td>
+    <td>0.540%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-01</td>
+    <td>601.12</td>
+    <td>0.627%</td>
+    <td>1</td>
+    <td>0.5248</td>
+    <td>0</td>
+    <td>-0.100%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-02</td>
+    <td>604.89</td>
+    <td>0.534%</td>
+    <td>1</td>
+    <td>0.5293</td>
+    <td>0</td>
+    <td>0.000%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-05</td>
+    <td>608.12</td>
+    <td>0.456%</td>
+    <td>1</td>
+    <td>0.5980</td>
+    <td>1</td>
+    <td>0.356%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-06</td>
+    <td>610.89</td>
+    <td>0.273%</td>
+    <td>1</td>
+    <td>0.6263</td>
+    <td>1</td>
+    <td>0.273%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-07</td>
+    <td>612.56</td>
+    <td>0.908%</td>
+    <td>1</td>
+    <td>0.6433</td>
+    <td>1</td>
+    <td>0.908%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-08</td>
+    <td>618.12</td>
+    <td>0.610%</td>
+    <td>1</td>
+    <td>0.5456</td>
+    <td>0</td>
+    <td>-0.100%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-09</td>
+    <td>621.89</td>
+    <td>0.359%</td>
+    <td>1</td>
+    <td>0.5266</td>
+    <td>0</td>
+    <td>0.000%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-12</td>
+    <td>624.12</td>
+    <td>0.284%</td>
+    <td>1</td>
+    <td>0.5748</td>
+    <td>1</td>
+    <td>0.184%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-13</td>
+    <td>625.89</td>
+    <td>0.586%</td>
+    <td>1</td>
+    <td>0.5949</td>
+    <td>1</td>
+    <td>0.586%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-14</td>
+    <td>629.56</td>
+    <td>0.883%</td>
+    <td>1</td>
+    <td>0.5223</td>
+    <td>0</td>
+    <td>-0.100%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-15</td>
+    <td>635.12</td>
+    <td>0.594%</td>
+    <td>1</td>
+    <td>0.5166</td>
+    <td>0</td>
+    <td>0.000%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-16</td>
+    <td>638.89</td>
+    <td>0.506%</td>
+    <td>1</td>
+    <td>0.5726</td>
+    <td>1</td>
+    <td>0.406%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-20</td>
+    <td>642.12</td>
+    <td>0.276%</td>
+    <td>1</td>
+    <td>0.5916</td>
+    <td>1</td>
+    <td>0.276%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-21</td>
+    <td>643.89</td>
+    <td>0.346%</td>
+    <td>1</td>
+    <td>0.6268</td>
+    <td>1</td>
+    <td>0.346%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-22</td>
+    <td>646.12</td>
+    <td>0.429%</td>
+    <td>1</td>
+    <td>0.6508</td>
+    <td>1</td>
+    <td>0.429%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-23</td>
+    <td>648.89</td>
+    <td>0.411%</td>
+    <td>1</td>
+    <td>0.5591</td>
+    <td>1</td>
+    <td>0.411%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-26</td>
+    <td>651.56</td>
+    <td>0.204%</td>
+    <td>1</td>
+    <td>0.6322</td>
+    <td>1</td>
+    <td>0.204%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-27</td>
+    <td>652.89</td>
+    <td>0.289%</td>
+    <td>1</td>
+    <td>0.6752</td>
+    <td>1</td>
+    <td>0.289%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-28</td>
+    <td>654.78</td>
+    <td>0.663%</td>
+    <td>1</td>
+    <td>0.6785</td>
+    <td>1</td>
+    <td>0.663%</td>
+  </tr>
+  
+  <tr>
+    <td>2023-06-29</td>
+    <td>659.12</td>
+    <td>0.572%</td>
+    <td>1</td>
+    <td>0.5863</td>
+    <td>1</td>
+    <td>0.572%</td>
+  </tr>
+  
+</table>
+
+<h2>Split info</h2>
+<table>
+  <tr><th>Train rows</th><td>247</td></tr>
+  <tr><th>Validation rows</th><td>53</td></tr>
+  <tr><th>Test rows</th><td>54</td></tr>
+  <tr><th>Total rows (after feature warm-up)</th><td>354</td></tr>
+</table>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<script>
+const labels = ["2023-04-13", "2023-04-14", "2023-04-17", "2023-04-18", "2023-04-19", "2023-04-20", "2023-04-21", "2023-04-24", "2023-04-25", "2023-04-26", "2023-04-27", "2023-04-28", "2023-05-01", "2023-05-02", "2023-05-03", "2023-05-04", "2023-05-05", "2023-05-08", "2023-05-09", "2023-05-10", "2023-05-11", "2023-05-12", "2023-05-15", "2023-05-16", "2023-05-17", "2023-05-18", "2023-05-19", "2023-05-22", "2023-05-23", "2023-05-24", "2023-05-25", "2023-05-26", "2023-05-30", "2023-05-31", "2023-06-01", "2023-06-02", "2023-06-05", "2023-06-06", "2023-06-07", "2023-06-08", "2023-06-09", "2023-06-12", "2023-06-13", "2023-06-14", "2023-06-15", "2023-06-16", "2023-06-20", "2023-06-21", "2023-06-22", "2023-06-23", "2023-06-26", "2023-06-27", "2023-06-28", "2023-06-29"];
+const strategyData = [1.0015, 1.0097, 1.0072, 1.0138, 1.0085, 1.0116, 1.0161, 1.0138, 1.015, 1.0233, 1.0222, 1.0222, 1.0222, 1.0245, 1.0235, 1.0235, 1.0235, 1.0235, 1.0309, 1.0299, 1.0331, 1.0418, 1.0408, 1.0466, 1.0552, 1.0594, 1.0653, 1.0631, 1.0661, 1.0744, 1.0831, 1.082, 1.0842, 1.09, 1.0889, 1.0889, 1.0928, 1.0958, 1.1057, 1.1046, 1.1046, 1.1067, 1.1132, 1.112, 1.112, 1.1166, 1.1196, 1.1235, 1.1283, 1.133, 1.1353, 1.1386, 1.1461, 1.1527];
+const bh_data = [1.0025, 1.0108, 1.0082, 1.0148, 1.0095, 1.0127, 1.0171, 1.0148, 1.016, 1.0243, 1.0291, 1.0376, 1.0323, 1.0357, 1.0427, 1.0547, 1.0589, 1.0566, 1.0653, 1.0678, 1.0722, 1.0813, 1.0836, 1.0908, 1.0997, 1.1041, 1.1102, 1.1079, 1.1111, 1.1197, 1.1288, 1.133, 1.1364, 1.1426, 1.1497, 1.1559, 1.1611, 1.1643, 1.1749, 1.182, 1.1863, 1.1896, 1.1966, 1.2072, 1.2143, 1.2205, 1.2238, 1.2281, 1.2333, 1.2384, 1.241, 1.2445, 1.2528, 1.26];
+const ctx = document.getElementById('equityChart').getContext('2d');
+new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: labels,
+    datasets: [
+      {
+        label: 'Strategy',
+        data: strategyData,
+        borderColor: '#4a90d9',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+      },
+      {
+        label: 'Buy & Hold',
+        data: bh_data,
+        borderColor: '#e67e22',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+      },
+    ],
+  },
+  options: {
+    responsive: true,
+    plugins: { legend: { position: 'top' } },
+    scales: { x: { ticks: { maxTicksLimit: 12 } } },
+  },
+});
+</script>
+
+<p class="notes">
+  Simple daily long/cash backtest with fixed transaction cost.
+  No slippage, shorting, position sizing, or live execution.
+  Results are shown as a pipeline example.
+  The model may not beat buy &amp; hold — this is expected and visible in the benchmark delta above.
+</p>
+
+</body>
+</html>

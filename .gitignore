@@ -1,0 +1,35 @@
+__pycache__/
+*.py[cod]
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+.env
+*.pth
+
+# Reports (except placeholder)
+reports/*
+!reports/.gitkeep
+
+# Data
+data/sample/*.csv
+!data/sample/synthetic_spy_like_ohlcv.csv
+
+# Local agent/session files
+.codex
+.codex/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+htmlcov/
