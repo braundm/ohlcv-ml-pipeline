@@ -19,6 +19,8 @@ reports/*
 # Data
 data/sample/*.csv
 !data/sample/synthetic_spy_like_ohlcv.csv
+data/raw/
+data/processed/
 
 # Local agent/session files
 .codex

@@ -51,9 +51,10 @@ class SklearnModel:
         self,
         train: pd.DataFrame,
         val: pd.DataFrame,
+        include_val: bool = True,
     ) -> SklearnModel:
-        """Fit on train+val combined (sklearn models don't need early stopping)."""
-        combined = pd.concat([train, val])
+        """Fit on train, optionally adding validation rows for legacy single-split runs."""
+        combined = pd.concat([train, val]) if include_val else train
         X = self._extract(combined)
         y = combined["label"].values
         X_scaled = self.scaler.fit_transform(X)

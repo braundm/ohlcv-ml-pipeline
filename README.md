@@ -1,119 +1,179 @@
 # ohlcv-ml-pipeline
 
-Version `1.0.0` is a small but complete Python project for testing ML models on OHLCV data.
+This is a portfolio project I built to practice financial ML pipelines, backtesting,
+walk-forward validation, and honest model evaluation on OHLCV data.
 
-It takes a CSV file, builds time-series features, creates next-day labels, trains a model, converts probabilities into long/cash signals, and writes a backtest report.
+It can run a small single-instrument demo from a bundled synthetic CSV, or download real
+Yahoo Finance data for a mixed US + Warsaw Stock Exchange universe and compare several
+benchmarks against a PyTorch model.
 
 The Python package is named `market_ml_backtester`.
 
-## Why I built it
+## Current Implementation
 
-I wanted a small project for practicing:
+- OHLCV CSV loading and validation.
+- Leakage-safe rolling features: returns, volatility, moving-average ratio, momentum, volume z-score.
+- Next-day binary labels based only on future return after the current close.
+- Single split mode for quick experiments.
+- Multi-ticker walk-forward mode:
+  - train 2010-2015, validate 2016, test 2017
+  - train 2010-2016, validate 2017, test 2018
+  - and so on
+- Validation-only threshold tuning, so the test set is not used to pick the trading threshold.
+- Benchmarks:
+  - buy and hold
+  - always long with transaction cost
+  - random signal
+  - moving-average crossover
+  - logistic regression
+  - random forest
+  - PyTorch residual MLP
+- Experiment tracking under `reports/experiments/...`.
+- HTML reports, metrics CSV/JSON, predictions, equity curves, training history, and feature importance.
 
-- time-series feature engineering without look-ahead
-- chronological train/validation/test splits
-- PyTorch tabular model training with early stopping
-- basic backtest metrics and benchmark comparison against buy & hold
-- structured reporting (JSON + CSV + HTML)
+## PyTorch Model
 
-## What it does
+The PyTorch model is a residual tabular MLP using:
 
-1. Loads OHLCV data from CSV.
-2. Builds 14 rolling features: returns (1/3/5/10/20d), volatility, MA ratio, momentum, volume z-score.
-3. Labels each day: `1` if next-day return exceeds the transaction cost threshold.
-4. Splits data chronologically — no shuffling, no look-ahead.
-5. Trains a sklearn baseline (`LogisticRegression` or `RandomForest`) or a v1 PyTorch residual MLP.
-6. Converts predicted probabilities into long/cash signals at a configurable threshold.
-7. Runs a backtest: earns next-day return when long, applies transaction cost on position changes.
-8. Saves CSV, JSON, HTML, PyTorch training history, and a torch model artefact.
+- `torch.nn.Module`
+- `Linear`, `LayerNorm`, `SiLU`, `Dropout`
+- residual blocks
+- `BCEWithLogitsLoss`
+- positive-class weighting
+- AdamW
+- `ReduceLROnPlateau`
+- gradient clipping
+- early stopping with best-weight restore
+- deterministic seeds
+- optional CUDA automatic mixed precision
+- `torch.save` / reloadable `torch_model.pt`
 
-## Release v1 highlights
+CUDA is supported by the code through `--device cuda`. The machine running the experiment still needs
+a working NVIDIA driver and a CUDA-visible GPU.
 
-- PyTorch residual MLP for tabular time-series features.
-- `BCEWithLogitsLoss` with positive-class weighting for safer imbalanced training.
-- AdamW optimizer, validation-driven `ReduceLROnPlateau`, gradient clipping, early stopping, and deterministic seeding.
-- Optional CUDA automatic mixed precision through `--no-amp` / default AMP on CUDA.
-- Exported `torch_model.pt` with weights, feature names, scaler statistics, config, training summary, and training history.
-- Training diagnostics in both `experiment_report.json` and `backtest_report.html`.
-
-## Sample data
-
-`data/sample/synthetic_spy_like_ohlcv.csv` is synthetic SPY-like daily OHLCV data.
-It is included only so the pipeline can be run without downloading anything external.
-
-## Quick start
+## Install
 
 ```bash
 python -m pip install -e ".[dev]"
 python -m pytest -q
+python -m ruff check src tests
+python -m ruff format --check src tests
 ```
 
-```bash
-python -m market_ml_backtester.cli run \
-  --csv data/sample/synthetic_spy_like_ohlcv.csv \
-  --model torch_mlp \
-  --epochs 120 \
-  --patience 25 \
-  --batch-size 32 \
-  --hidden-dims 128,64,32 \
-  --learning-rate 0.0003 \
-  --weight-decay 0.0001 \
-  --threshold 0.50 \
-  --transaction-cost 0.001 \
-  --output-dir reports/torch_v1
-```
-
-Or use Make:
+Or:
 
 ```bash
 make install
 make test
+make lint
+```
+
+## Quick Synthetic Demo
+
+```bash
 make run-demo
 ```
 
-Available models: `torch_mlp`, `sklearn_logistic`, `sklearn_random_forest`.
+This writes:
 
-## Outputs
+```text
+reports/torch_v1/backtest_report.html
+reports/torch_v1/experiment_report.json
+reports/torch_v1/predictions.csv
+reports/torch_v1/training_history.csv
+reports/torch_v1/torch_model.pt
+```
 
-| File | Contents |
-|---|---|
-| `predictions.csv` | Per-day: close, next_return, true_label, predicted_probability, signal, strategy_return |
-| `experiment_report.json` | Parameters, classification metrics, backtest metrics, label and model diagnostics |
-| `backtest_report.html` | Benchmark comparison, metrics, equity curve, diagnostics, last 30 predictions |
-| `training_summary.json` | PyTorch model family, device, hidden layers, epochs, best validation loss, optimizer settings |
-| `training_history.json` | Per-epoch train/validation loss, validation accuracy, positive prediction rate, learning rate |
-| `training_history.csv` | Same training history in spreadsheet-friendly form |
-| `torch_model.pt` | PyTorch state dict plus feature columns, scaler stats, config, and diagnostics |
+## Real Multi-Ticker Data
 
-Example output: [`docs/examples/logistic_v01/backtest_report.html`](docs/examples/logistic_v01/backtest_report.html)
+Download a default universe of 20 tickers:
 
-## What the HTML report shows
+- US: `SPY`, `QQQ`, `AAPL`, `MSFT`, `NVDA`, `AMZN`, `GOOGL`, `META`, `JPM`, `XOM`
+- Poland / GPW via Yahoo `.WA`: `PKO.WA`, `PZU.WA`, `PKN.WA`, `CDR.WA`, `DNP.WA`,
+  `KGH.WA`, `LPP.WA`, `PEO.WA`, `CPS.WA`, `MBK.WA`
 
-- **Benchmark comparison**: strategy total return vs buy & hold, delta in percentage points (green/red)
-- **Classification metrics**: accuracy, precision, recall, F1, ROC AUC
-- **Backtest metrics**: Sharpe, max drawdown, win rate, market exposure, trades, avg return on active days
-- **Label diagnostics**: positive/negative label rates, avg next-day return by signal group
-- **Model diagnostics**: predicted probability distribution, share of rows above threshold
-- **PyTorch training diagnostics**: architecture, device, epochs, validation loss, optimizer settings
-- **Equity curve**: strategy vs buy & hold on the test set
+```bash
+make download-data
+```
 
-The included sample run does not beat buy & hold. That is expected and visible in the benchmark delta.
+Files are saved to `data/raw/yfinance/`. This directory is intentionally gitignored.
 
-## Current limitations
+## Walk-Forward Experiment
 
-- daily long/cash only — no short selling, no leverage
-- fixed transaction cost per position change, no slippage model
-- chronological split only — no walk-forward validation
-- small synthetic dataset
+CPU-friendly run:
 
-## Next steps after v1
+```bash
+make walk-forward
+```
 
-- walk-forward / expanding-window validation
-- experiment comparison table across runs
-- feature importance for sklearn models
-- PyTorch training loss curves in the HTML report
-- model reload/inference command for saved `torch_model.pt`
+CUDA-oriented run:
 
-## Design notes
+```bash
+make walk-forward-cuda
+```
 
-The project starts with simple tabular models. For this dataset size, a PyTorch MLP is enough to test the training and reporting pipeline. More complex models (LSTM, Transformer) would only make sense after adding more instruments, walk-forward validation, and a larger feature set.
+Equivalent direct command:
+
+```bash
+python -m market_ml_backtester.cli walk-forward \
+  --data-dir data/raw/yfinance \
+  --output-dir reports/experiments/walk_forward_v1 \
+  --models buy_and_hold,always_long,random_signal,ma_crossover,sklearn_logistic,sklearn_random_forest,torch_mlp \
+  --threshold-grid 0.45,0.50,0.55,0.60,0.65 \
+  --epochs 500 \
+  --patience 80 \
+  --batch-size 256 \
+  --hidden-dims 512,256,128,64
+```
+
+Each experiment writes:
+
+```text
+config.json
+config.yaml
+metrics.json
+metrics.csv
+predictions.csv
+equity_curve.csv
+training_summary.csv
+training_history.csv
+feature_importance.csv
+backtest_report.html
+```
+
+## Compare Experiments
+
+```bash
+python -m market_ml_backtester.compare_experiments \
+  reports/experiments/walk_forward_v1 \
+  --output reports/experiments/comparison.csv
+```
+
+## Reload A Saved PyTorch Model
+
+```bash
+python -m market_ml_backtester.predict \
+  --model-path reports/torch_v1/torch_model.pt \
+  --csv data/sample/synthetic_spy_like_ohlcv.csv \
+  --output reports/torch_v1/reloaded_predictions.csv
+```
+
+## What The Reports Show
+
+- data period and fold years
+- model comparison table
+- chosen threshold per fold
+- return, Sharpe, max drawdown, market exposure, trades
+- benchmark delta versus buy and hold
+- fold-level classification metrics
+- monthly returns for the best model
+- drawdown snapshot
+- feature importance
+- warning that this is not a production strategy
+
+## Notes
+
+This is a research/backtesting project, not a production trading system. It has no slippage model,
+no shorting, no leverage, no portfolio optimizer, and no broker integration. The point is to show
+the full ML workflow: data, features, validation, model training, benchmark comparison, artefacts,
+and reproducible reports.

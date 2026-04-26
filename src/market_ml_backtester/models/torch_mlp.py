@@ -148,9 +148,7 @@ class TorchMLPModel:
             use_amp=use_amp,
             num_workers=num_workers,
         )
-        self.device = torch.device(
-            device if device else ("cuda" if torch.cuda.is_available() else "cpu")
-        )
+        self.device = self._resolve_device(device)
         self.feature_cols = tuple(feature_cols or FEATURE_COLS)
         self.scaler = StandardScaler()
         self.model: _TabularMLP | None = None
@@ -171,6 +169,19 @@ class TorchMLPModel:
         if any(d <= 0 for d in dims):
             raise ValueError(f"hidden_dims must be positive integers, got {dims!r}.")
         return dims
+
+    @staticmethod
+    def _resolve_device(device: str | None) -> torch.device:
+        resolved = torch.device(
+            device if device else "cuda" if torch.cuda.is_available() else "cpu"
+        )
+        if resolved.type == "cuda" and not torch.cuda.is_available():
+            raise ValueError(
+                "CUDA device was requested, but PyTorch cannot access a CUDA GPU. "
+                "Check that the NVIDIA driver is installed/running and that the GPU is visible "
+                "to this process, or run with --device cpu."
+            )
+        return resolved
 
     @staticmethod
     def _seed_everything(seed: int) -> None:
@@ -455,3 +466,45 @@ class TorchMLPModel:
             },
             path,
         )
+
+    @classmethod
+    def load_artifact(
+        cls,
+        path: str | Path,
+        device: str | None = None,
+    ) -> TorchMLPModel:
+        """Load a model saved with `save_artifact`."""
+        path = Path(path)
+        artifact = torch.load(path, map_location=device or "cpu", weights_only=False)
+        config = artifact["config"]
+        model = cls(
+            hidden_dims=tuple(config["hidden_dims"]),
+            dropout=config["dropout"],
+            lr=config["lr"],
+            epochs=config["epochs"],
+            batch_size=config["batch_size"],
+            patience=config["patience"],
+            device=device,
+            weight_decay=config["weight_decay"],
+            seed=config["seed"],
+            grad_clip_norm=config["grad_clip_norm"],
+            min_delta=config["min_delta"],
+            use_amp=config["use_amp"],
+            num_workers=config["num_workers"],
+            feature_cols=artifact["feature_cols"],
+        )
+
+        input_dim = len(model.feature_cols)
+        model.model = _TabularMLP(input_dim, model.config.hidden_dims, model.config.dropout).to(
+            model.device
+        )
+        model.model.load_state_dict(artifact["state_dict"])
+
+        scaler_state = artifact["scaler"]
+        model.scaler.mean_ = np.asarray(scaler_state["mean"], dtype=np.float64)
+        model.scaler.scale_ = np.asarray(scaler_state["scale"], dtype=np.float64)
+        model.scaler.var_ = np.asarray(scaler_state["var"], dtype=np.float64)
+        model.scaler.n_features_in_ = int(scaler_state["n_features_in"])
+        model.training_summary = artifact.get("training_summary", {})
+        model.training_history = artifact.get("training_history", [])
+        return model

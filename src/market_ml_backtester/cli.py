@@ -12,23 +12,36 @@ from market_ml_backtester.backtest import run_backtest
 from market_ml_backtester.data import load_ohlcv_csv
 from market_ml_backtester.features import build_features
 from market_ml_backtester.labels import add_forward_return_labels
+from market_ml_backtester.market_data import download_yfinance_ohlcv, parse_tickers
 from market_ml_backtester.metrics import (
     compute_backtest_metrics,
     compute_label_diagnostics,
     compute_ml_metrics,
     compute_model_diagnostics,
 )
+from market_ml_backtester.panel import build_panel_dataset, list_csv_files
 from market_ml_backtester.report import (
     save_experiment_report,
     save_html_report,
     save_predictions_csv,
 )
 from market_ml_backtester.split import chronological_train_val_test_split
+from market_ml_backtester.walk_forward import WalkForwardConfig, run_walk_forward_experiment
 
 SUPPORTED_MODELS = {
     "torch_mlp",
     "sklearn_logistic",
     "sklearn_random_forest",
+}
+
+WALK_FORWARD_MODELS = {
+    "buy_and_hold",
+    "always_long",
+    "random_signal",
+    "ma_crossover",
+    "sklearn_logistic",
+    "sklearn_random_forest",
+    "torch_mlp",
 }
 
 
@@ -46,6 +59,23 @@ def _parse_hidden_dims(value: str | None) -> tuple[int, ...] | None:
     if not dims or any(dim <= 0 for dim in dims):
         raise argparse.ArgumentTypeError("--hidden-dims values must be positive integers")
     return dims
+
+
+def _parse_csv_list(value: str) -> tuple[str, ...]:
+    items = tuple(item.strip() for item in value.split(",") if item.strip())
+    if not items:
+        raise argparse.ArgumentTypeError("Expected at least one comma-separated value.")
+    return items
+
+
+def _parse_float_grid(value: str) -> tuple[float, ...]:
+    try:
+        values = tuple(float(item.strip()) for item in value.split(",") if item.strip())
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("Expected comma-separated floats.") from exc
+    if not values:
+        raise argparse.ArgumentTypeError("Expected at least one threshold.")
+    return values
 
 
 def _build_model(model_name: str, args: argparse.Namespace | None = None):
@@ -229,6 +259,64 @@ def _run(args: argparse.Namespace) -> None:
     print(f"\nReports saved to: {out.resolve()}")
 
 
+def _download(args: argparse.Namespace) -> None:
+    tickers = parse_tickers(args.tickers)
+    print(f"Downloading {len(tickers)} tickers to {args.output_dir}")
+    results = download_yfinance_ohlcv(
+        tickers,
+        output_dir=args.output_dir,
+        start=args.start,
+        end=args.end,
+    )
+    for result in results:
+        print(
+            f"  {result.ticker:10s} rows={result.rows:5d} "
+            f"{result.start} -> {result.end} | {result.path}"
+        )
+
+
+def _walk_forward(args: argparse.Namespace) -> None:
+    csv_paths = list_csv_files(args.data_dir)
+    if not csv_paths:
+        raise SystemExit(f"No CSV files found in {args.data_dir}")
+
+    panel = build_panel_dataset(
+        csv_paths,
+        transaction_cost=args.transaction_cost,
+        min_rows_per_ticker=args.min_rows_per_ticker,
+    )
+    models = tuple(args.models)
+    unknown = sorted(set(models) - WALK_FORWARD_MODELS)
+    if unknown:
+        raise SystemExit(f"Unknown walk-forward models: {unknown}")
+
+    config = WalkForwardConfig(
+        models=models,
+        thresholds=tuple(args.threshold_grid),
+        transaction_cost=args.transaction_cost,
+        min_train_years=args.min_train_years,
+        max_folds=args.max_folds,
+        optimize_metric=args.optimize_metric,
+        seed=args.seed,
+        device=args.device,
+        torch_epochs=args.epochs,
+        torch_patience=args.patience,
+        torch_batch_size=args.batch_size,
+        torch_hidden_dims=args.hidden_dims or (512, 256, 128, 64),
+        torch_lr=args.learning_rate,
+        torch_weight_decay=args.weight_decay,
+    )
+
+    print(
+        f"Panel rows={len(panel)} tickers={panel['ticker'].nunique()} "
+        f"years={panel.index.year.min()}-{panel.index.year.max()}"
+    )
+    print(f"Running walk-forward models: {', '.join(models)}")
+    result = run_walk_forward_experiment(panel, args.output_dir, config)
+    print(json.dumps(result["summary"], indent=2))
+    print(f"\nExperiment saved to: {Path(args.output_dir).resolve()}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="market_ml_backtester",
@@ -341,13 +429,93 @@ def main() -> None:
         help="Disable CUDA automatic mixed precision for torch_mlp.",
     )
 
+    download_parser = sub.add_parser("download", help="Download real OHLCV data with yfinance.")
+    download_parser.add_argument(
+        "--tickers",
+        default=None,
+        help="Comma-separated tickers. Default is a mixed US + GPW universe.",
+    )
+    download_parser.add_argument("--start", default="2010-01-01", help="Start date.")
+    download_parser.add_argument("--end", default=None, help="End date, exclusive.")
+    download_parser.add_argument(
+        "--output-dir",
+        default="data/raw/yfinance",
+        dest="output_dir",
+        help="Output directory for one CSV per ticker.",
+    )
+
+    wf_parser = sub.add_parser(
+        "walk-forward",
+        help="Run expanding-window multi-ticker walk-forward experiments.",
+    )
+    wf_parser.add_argument("--data-dir", default="data/raw/yfinance")
+    wf_parser.add_argument("--output-dir", default="reports/experiments/walk_forward_v1")
+    wf_parser.add_argument(
+        "--models",
+        type=_parse_csv_list,
+        default=(
+            "buy_and_hold",
+            "random_signal",
+            "ma_crossover",
+            "sklearn_logistic",
+            "sklearn_random_forest",
+            "torch_mlp",
+        ),
+        help="Comma-separated model names.",
+    )
+    wf_parser.add_argument(
+        "--threshold-grid",
+        type=_parse_float_grid,
+        default=(0.45, 0.50, 0.55, 0.60, 0.65),
+        dest="threshold_grid",
+        help="Comma-separated thresholds tuned on validation only.",
+    )
+    wf_parser.add_argument("--transaction-cost", type=float, default=0.001, dest="transaction_cost")
+    wf_parser.add_argument("--min-train-years", type=int, default=6, dest="min_train_years")
+    wf_parser.add_argument("--max-folds", type=int, default=None, dest="max_folds")
+    wf_parser.add_argument(
+        "--optimize-metric",
+        default="sharpe_ratio",
+        choices=("sharpe_ratio", "total_return", "benchmark_delta"),
+        dest="optimize_metric",
+    )
+    wf_parser.add_argument(
+        "--min-rows-per-ticker",
+        type=int,
+        default=252,
+        dest="min_rows_per_ticker",
+    )
+    wf_parser.add_argument("--epochs", type=int, default=500)
+    wf_parser.add_argument("--patience", type=int, default=80)
+    wf_parser.add_argument("--batch-size", type=int, default=256, dest="batch_size")
+    wf_parser.add_argument(
+        "--hidden-dims",
+        type=_parse_hidden_dims,
+        default=(512, 256, 128, 64),
+        dest="hidden_dims",
+    )
+    wf_parser.add_argument("--learning-rate", type=float, default=2e-4, dest="learning_rate")
+    wf_parser.add_argument("--weight-decay", type=float, default=1e-4, dest="weight_decay")
+    wf_parser.add_argument("--seed", type=int, default=42)
+    wf_parser.add_argument("--device", default=None)
+
     args = parser.parse_args()
 
     if args.command is None:
         parser.print_help()
         sys.exit(1)
 
-    _run(args)
+    try:
+        if args.command == "run":
+            _run(args)
+        elif args.command == "download":
+            _download(args)
+        elif args.command == "walk-forward":
+            _walk_forward(args)
+        else:
+            raise SystemExit(f"Unknown command: {args.command}")
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from None
 
 
 if __name__ == "__main__":

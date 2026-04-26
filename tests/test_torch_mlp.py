@@ -69,9 +69,37 @@ def test_torch_mlp_save_artifact(tmp_path):
     assert artifact["training_summary"]["epochs_run"] >= 1
 
 
+def test_torch_mlp_load_artifact_roundtrip(tmp_path):
+    df = _make_training_frame()
+    model = TorchMLPModel(
+        hidden_dims=(12, 8),
+        epochs=3,
+        patience=2,
+        batch_size=12,
+        device="cpu",
+        use_amp=False,
+        seed=7,
+    ).fit(df.iloc[:48], df.iloc[48:60])
+    path = tmp_path / "torch_model.pt"
+    model.save_artifact(path)
+
+    loaded = TorchMLPModel.load_artifact(path, device="cpu")
+    original_probs = model.predict_proba(df.iloc[60:])
+    loaded_probs = loaded.predict_proba(df.iloc[60:])
+
+    np.testing.assert_allclose(original_probs, loaded_probs, rtol=1e-6, atol=1e-6)
+
+
 def test_torch_mlp_requires_feature_columns():
     df = _make_training_frame().drop(columns=[FEATURE_COLS[0]])
     model = TorchMLPModel(hidden_dims=(8,), epochs=1, device="cpu", use_amp=False)
 
     with pytest.raises(ValueError, match="Missing required feature columns"):
         model.fit(df.iloc[:40], df.iloc[40:50])
+
+
+def test_torch_mlp_cuda_request_requires_visible_gpu(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+
+    with pytest.raises(ValueError, match="CUDA device was requested"):
+        TorchMLPModel(device="cuda")
