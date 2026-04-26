@@ -16,4 +16,4 @@ This release turns the project into a broader market ML backtesting lab.
 - `python -m pytest -q`
 - `python -m compileall -q src tests`
 - CPU smoke training run on the bundled synthetic OHLCV sample.
-- CUDA smoke check in the current environment: PyTorch is CUDA-built, but no NVIDIA driver/GPU is visible, so CUDA training is not available on this machine.
+- CUDA smoke training confirmed on an NVIDIA GeForce RTX 4070 Laptop GPU after creating NVIDIA device nodes with `sudo nvidia-modprobe -c0 -u`; the training summary reported `device: cuda`.

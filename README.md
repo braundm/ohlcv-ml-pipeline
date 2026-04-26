@@ -51,6 +51,58 @@ The PyTorch model is a residual tabular MLP using:
 CUDA is supported by the code through `--device cuda`. The machine running the experiment still needs
 a working NVIDIA driver and a CUDA-visible GPU.
 
+On Arch Linux with NVIDIA, first verify that the driver and PyTorch can see the GPU:
+
+```bash
+nvidia-smi
+python -c "import torch; print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0))"
+```
+
+If `nvidia-smi` cannot communicate with the driver and `/dev/nvidia*` is missing, create the
+NVIDIA device nodes:
+
+```bash
+sudo nvidia-modprobe -c0 -u
+```
+
+For a persistent fix, create a small systemd service:
+
+```bash
+sudo tee /etc/systemd/system/nvidia-devnodes.service >/dev/null <<'EOF'
+[Unit]
+Description=Create NVIDIA device nodes for CUDA
+After=systemd-modules-load.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/nvidia-modprobe -c0 -u
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now nvidia-devnodes.service
+```
+
+CUDA smoke test:
+
+```bash
+python -m market_ml_backtester.cli run \
+  --csv data/sample/synthetic_spy_like_ohlcv.csv \
+  --model torch_mlp \
+  --device cuda \
+  --epochs 2 \
+  --patience 1 \
+  --batch-size 16 \
+  --hidden-dims 16,8 \
+  --output-dir /tmp/market-ml-cuda-smoke
+```
+
+The training summary should include `device: cuda`.
+
 ## Install
 
 ```bash
