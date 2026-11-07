@@ -98,7 +98,7 @@ def _generate_html() -> str:
         save_html_report(
             path, params, ml, bt, predictions, label_diag=label_diag, model_diag=model_diag
         )
-        return path.read_text()
+        return path.read_text(encoding="utf-8")
 
 
 # --- Content sanity ---
@@ -108,6 +108,30 @@ def test_no_live_server_scripts():
     html = _generate_html()
     assert "live-server" not in html.lower()
     assert "websocket" not in html.lower()
+
+
+def test_html_report_supports_unicode_with_legacy_windows_encoding(tmp_path, monkeypatch):
+    """Export UTF-8 even when the system's default text encoding is CP1252."""
+    original_write_text = Path.write_text
+
+    def legacy_write_text(path, data, encoding=None, errors=None, newline=None):
+        return original_write_text(
+            path, data, encoding=encoding or "cp1252", errors=errors, newline=newline
+        )
+
+    monkeypatch.setattr(Path, "write_text", legacy_write_text)
+    params = _make_params()
+    params["instrument"] = "Łódź → GPW"
+    ml, bt, label_diag, model_diag = _make_metrics()
+    path = tmp_path / "unicode_report.html"
+
+    save_html_report(
+        path, params, ml, bt, _make_predictions(), label_diag=label_diag, model_diag=model_diag
+    )
+
+    html = path.read_bytes().decode("utf-8")
+    assert "Łódź → GPW" in html
+    assert '<meta charset="utf-8">' in html.lower()
     assert "livereload" not in html.lower()
 
 
@@ -144,7 +168,7 @@ def test_benchmark_delta_positive_formatting():
         save_html_report(
             path, params, ml, bt, predictions, label_diag=label_diag, model_diag=model_diag
         )
-        html = path.read_text()
+        html = path.read_text(encoding="utf-8")
     assert "+2.50 pp" in html
 
 
@@ -184,7 +208,7 @@ def test_training_diagnostics_section_present_when_available():
         save_html_report(
             path, params, ml, bt, predictions, label_diag=label_diag, model_diag=model_diag
         )
-        html = path.read_text()
+        html = path.read_text(encoding="utf-8")
 
     assert "PyTorch training diagnostics" in html
     assert "residual_torch_mlp" in html
@@ -216,7 +240,7 @@ def test_experiment_report_json_structure():
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "report.json"
         save_experiment_report(path, params, ml, bt, label_diag, model_diag)
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     assert "generated_at" in data
     assert "parameters" in data
     assert "ml_metrics" in data
@@ -231,7 +255,7 @@ def test_experiment_report_contains_benchmark_delta():
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "report.json"
         save_experiment_report(path, params, ml, bt, label_diag, model_diag)
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     assert "benchmark_delta" in data["backtest_metrics"]
 
 
@@ -241,7 +265,7 @@ def test_experiment_report_optional_diags_default_empty():
     with tempfile.TemporaryDirectory() as d:
         path = Path(d) / "report.json"
         save_experiment_report(path, params, ml, bt)  # no diag kwargs
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     assert data["label_diagnostics"] == {}
     assert data["model_diagnostics"] == {}
 
@@ -259,7 +283,7 @@ def test_short_window_note_shown():
         save_html_report(
             path, params, ml, bt, predictions, label_diag=label_diag, model_diag=model_diag
         )
-        html = path.read_text()
+        html = path.read_text(encoding="utf-8")
     assert "126" in html
 
 
@@ -273,5 +297,5 @@ def test_long_window_no_caution_note():
         save_html_report(
             path, params, ml, bt, predictions, label_diag=label_diag, model_diag=model_diag
         )
-        html = path.read_text()
+        html = path.read_text(encoding="utf-8")
     assert "treat with caution" not in html

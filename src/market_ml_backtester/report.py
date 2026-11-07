@@ -64,7 +64,7 @@ def save_experiment_report(
         "label_diagnostics": label_diag or {},
         "model_diagnostics": model_diag or {},
     }
-    path.write_text(json.dumps(report, indent=2))
+    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
 
 def save_predictions_csv(path: Path, predictions: pd.DataFrame) -> None:
@@ -195,4 +195,4 @@ def save_html_report(
 
     env = _jinja_env()
     template = env.get_template("report.html")
-    path.write_text(template.render(**context))
+    path.write_text(template.render(**context), encoding="utf-8")
